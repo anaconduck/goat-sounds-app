@@ -7,7 +7,7 @@
 The goat condition detection application is available in two platforms:
 
 *   🌐 **Website (Streamlit):** [https://goat-sounds-app29.streamlit.app/](https://goat-sounds-app29.streamlit.app/)
-*   📱 **Android (APK):** [Download via Google Drive](https://drive.google.com/file/d/1fPmIA0arowK-Gj5sBmZ-yBF9JBV6fUqj/view?usp=sharing)
+*   📱 **Android (APK):** [Download via Google Drive](https://drive.google.com/drive/folders/1ImxeaMJCgS5a6idDL7ligrUX-iykpOcN?usp=drive_link)
 
 ## 🔐 Dataset & Code Access
 
