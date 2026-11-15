@@ -7,7 +7,7 @@
 The goat condition detection application is available in two platforms:
 
 *   🌐 **Website (Streamlit):** [https://goat-sounds-app29.streamlit.app/](https://goat-sounds-app29.streamlit.app/)
-*   📱 **Android (APK):** [Download via Google Drive](https://drive.google.com/file/d/1fPmIA0arowK-Gj5sBmZ-yBF9JBV6fUqj/view?usp=sharing)
+*   📱 **Android (APK):** [Download via Google Drive](https://drive.google.com/drive/folders/1ImxeaMJCgS5a6idDL7ligrUX-iykpOcN?usp=drive_link)
 
 ## 🔐 Dataset & Code Access
 
@@ -18,7 +18,7 @@ The goat condition detection application is available in two platforms:
 >
 > 📧 **Contact:** [wahyukusumaw29@gmail.com](mailto:wahyukusumaw29@gmail.com)
 >
-> Alternatively, request access via the Google Drive link: 🔗 **[Request Dataset Access](https://drive.google.com/drive/folders/1GbyV6n6u0nKs_SCsu1AZ1Vo0HdbJR2Uh?usp=sharing)**
+> Alternatively, request access via the Google Drive link: 🔗 **[Request Dataset Access](https://drive.google.com/drive/folders/1Gby6n6u0nKs_SCsu1AZ1Vo0HdbJR2Uh?usp=sharing)**
 
 > [!NOTE]
 > **To request the complete Google Colab Notebook:**
