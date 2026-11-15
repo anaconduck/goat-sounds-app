@@ -5,7 +5,7 @@ venv/
 ENV/
 
 # Dataset & Results
-Rawdataset/
+First-Raw/
 Results/
 Dataset/
 
@@ -29,3 +29,17 @@ Notebooks/research_pipeline.ipynb
 
 # Folder Testing / Backup Model Lama
 Testing/
+
+# Abaikan folder Data Uji Final
+Final-Raw/
+Random_Testing/
+
+# Abaikan note
+note.md
+evaluate_testing_per_tab.py
+test_folder_testing_4cols.py
+test_tflite_to_excel.py
+tahap1_pipeline.ipynb
+tahap2_pipeline.ipynb
+test_pipeline.ipynb
+none_class_pipeline.ipynb
