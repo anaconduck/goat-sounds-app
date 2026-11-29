@@ -46,7 +46,6 @@ The goat condition detection application is available in two platforms:
    - [3.2 Experiment 2: MFCC Coefficient Optimization](#32-experiment-2-mfcc-coefficient-optimization)
    - [3.3 Experiment 3: Feature Extraction Comparison](#33-experiment-3-feature-extraction-comparison)
    - [3.4 Experiment 4: Deep Learning Architecture Comparison & 5-Fold Cross-Validation](#34-experiment-4-deep-learning-architecture-comparison--5-fold-cross-validation)
-   - [3.5 Overall Summary & Mobile TFLite Deployment](#35-overall-summary--mobile-tflite-deployment)
 4. [Conclusion](#4-conclusion)
 5. [Reproducibility & Code](#5-reproducibility--code)
 6. [Dataset Access](#6-dataset-access)
@@ -255,18 +254,18 @@ Models are evaluated using **Accuracy**, weighted **Precision**, weighted **Reca
 
 ### 3.2 Experiment 2: MFCC Coefficient Optimization
 
-**Objective:** Determine the MFCC dimensionality that maximizes 4-class discrimination and training efficiency.
+**Objective:** Determine the MFCC dimensionality that maximizes 4-class discrimination performance.
 
 **Controlled variables:** `CNN Baseline` architecture; `Class Weight` strategy (`N_test = 328`).
 
-| Variant | Input Shape | Parameters | Accuracy | Precision | Recall | Weighted F1 | ROC-AUC | Best Epoch | Stop Epoch | Early Stop (s) | Full 150 Ep (s) |
-|---------|-------------|------------|----------|-----------|--------|-------------|---------|------------|------------|----------------|-----------------|
-| MFCC 13 | 125 × 13 | 12,292 | 0.9268 | 0.9307 | 0.9268 | 0.9273 | 0.9883 | 11 | 31/150 | 17.89 | 67.78 |
-| MFCC 20 | 125 × 20 | 12,964 | 0.9299 | 0.9312 | 0.9299 | 0.9299 | 0.9923 | 8 | 28/150 | 14.77 | 62.01 |
-| **MFCC 40 Default** | **125 × 40** | **14,884** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
-| MFCC 40 Improved (Static + Δ + ΔΔ) | 125 × 120 | 22,564 | 0.9329 | 0.9373 | 0.9329 | 0.9335 | 0.9927 | 7 | 27/150 | 19.64 | 80.48 |
+| Variant | Input Shape | Parameters | Accuracy | Precision | Recall | Weighted F1 | ROC-AUC | Best Epoch | Stop Epoch |
+|---------|-------------|------------|----------|-----------|--------|-------------|---------|------------|------------|
+| MFCC 13 | 125 × 13 | 12,292 | 0.9268 | 0.9307 | 0.9268 | 0.9273 | 0.9883 | 11 | 31/150 |
+| MFCC 20 | 125 × 20 | 12,964 | 0.9299 | 0.9312 | 0.9299 | 0.9299 | 0.9923 | 8 | 28/150 |
+| **MFCC 40 Default** | **125 × 40** | **14,884** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** |
+| MFCC 40 Improved (Static + Δ + ΔΔ) | 125 × 120 | 22,564 | 0.9329 | 0.9373 | 0.9329 | 0.9335 | 0.9927 | 7 | 27/150 |
 
-**Analysis:** **MFCC 40 Default** achieves the highest accuracy (`94.82%`), Weighted F1 (`0.9484`), and ROC-AUC (`0.9945`), while also converging fastest (`11.59 s` early stop; `50.74 s` for 150 epochs). Lower-order representations (`MFCC 13` and `MFCC 20`) lose fine upper-harmonic separation between `lapar`, `normal`, and `stress`, whereas appending first- and second-order delta channels (`MFCC 40 Improved`, `120` channels) increases parameter count to `22,564` and reduces test accuracy by `1.53` percentage points.
+**Analysis:** **MFCC 40 Default** achieves the highest accuracy (`94.82%`), Weighted F1 (`0.9484`), and ROC-AUC (`0.9945`). Lower-order representations (`MFCC 13` and `MFCC 20`) lose fine upper-harmonic separation between `lapar`, `normal`, and `stress`, whereas appending first- and second-order delta channels (`MFCC 40 Improved`, `120` channels) increases parameter count to `22,564` and reduces test accuracy by `1.53` percentage points.
 
 ---
 
@@ -316,50 +315,10 @@ Models are evaluated using **Accuracy**, weighted **Precision**, weighted **Reca
 
 ---
 
-### 3.5 Overall Summary & Mobile TFLite Deployment
-
-#### 3.5.1 Complete Holdout Experiment Results (`15` Configurations)
-
-| Experiment | Variant | Accuracy | Precision | Recall | Weighted F1 | ROC-AUC | Best Epoch | Stop Epoch | Early Stop (s) | Full 150 Ep (s) |
-|------------|---------|----------|-----------|--------|-------------|---------|------------|------------|----------------|-----------------|
-| Eks 1: Imbalance | 1. Raw (No CW) | 0.9421 | 0.9464 | 0.9421 | 0.9422 | 0.9946 | 5 | 25/150 | 12.56 | 64.59 |
-| Eks 1: Imbalance | 2. Class Weight | 0.9329 | 0.9341 | 0.9329 | 0.9331 | 0.9931 | 16 | 36/150 | 18.80 | 67.77 |
-| Eks 1: Imbalance | 3. Balance Aug. | 0.9360 | 0.9359 | 0.9360 | 0.9359 | 0.9951 | 7 | 27/150 | 17.72 | 94.29 |
-| Eks 1: Imbalance | 4. Aug 700/class | 0.9451 | 0.9451 | 0.9451 | 0.9451 | 0.9947 | 8 | 28/150 | 21.81 | 111.26 |
-| Eks 2: MFCC Optim. | MFCC 13 | 0.9268 | 0.9307 | 0.9268 | 0.9273 | 0.9883 | 11 | 31/150 | 17.89 | 67.78 |
-| Eks 2: MFCC Optim. | MFCC 20 | 0.9299 | 0.9312 | 0.9299 | 0.9299 | 0.9923 | 8 | 28/150 | 14.77 | 62.01 |
-| Eks 2: MFCC Optim. | **MFCC 40 Default** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
-| Eks 2: MFCC Optim. | MFCC 40 Improved | 0.9329 | 0.9373 | 0.9329 | 0.9335 | 0.9927 | 7 | 27/150 | 19.64 | 80.48 |
-| Eks 3: Feature Extr. | **MFCC 40 Default** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
-| Eks 3: Feature Extr. | Log-Mel Spectrogram | 0.9360 | 0.9391 | 0.9360 | 0.9360 | 0.9941 | 62 | 82/150 | 40.52 | 74.39 |
-| Eks 4: Model DL | **CNN Baseline (Deployed)** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
-| Eks 4: Model DL | DNN | 0.9055 | 0.9061 | 0.9055 | 0.9057 | 0.9854 | 6 | 26/150 | 43.40 | 222.41 |
-| Eks 4: Model DL | **CNN Improved (Best Holdout)** | **0.9543** | **0.9545** | **0.9543** | **0.9543** | **0.9956** | **13** | **33/150** | **41.76** | **175.68** |
-| Eks 4: Model DL | LSTM | 0.8506 | 0.8570 | 0.8506 | 0.8518 | 0.9693 | 6 | 26/150 | 84.57 | 508.82 |
-| Eks 4: Model DL | BiLSTM | 0.9177 | 0.9180 | 0.9177 | 0.9178 | 0.9884 | 16 | 36/150 | 148.20 | 620.94 |
-
-#### 3.5.2 Selected Mobile Deployment Configuration (`float32`, Unquantized)
-
-> [!IMPORTANT]
-> **Deployed Configuration: `Class Weight + MFCC 40 Default + CNN Baseline` (`best_model_4kelas.tflite`)**
->
-> | Metric / Specification | Value |
-> |------------------------|-------|
-> | Input / Output Tensor Shape | `[1, 125, 40]` (`float32`) → `[1, 4]` (`lapar`, `none`, `normal`, `stress`) |
-> | Parameter Count | **14,884** (`15.7×` smaller than `CNN Improved`) |
-> | Holdout Accuracy / Weighted F1 / ROC-AUC | **94.82%** / **0.9484** / **0.9945** |
-> | 5-Fold CV Accuracy / Weighted F1 / Macro F1 | **94.09% ± 1.48%** / **0.9408 ± 0.0149** / **0.9416 ± 0.0217** |
-> | TFLite File Size (`float32`, No Quantization) | **66.02 KB** (`67,600` bytes) |
-> | Keras vs. TFLite Prediction Agreement (`N = 328`) | **100.00%** (max probability difference `3.58 × 10⁻⁷`) |
-> | Mean TFLite Inference Latency | **0.133 ms** per 2.0-second clip |
-> | Long-Audio 2.0s Window Auto-Selection Test | **4 / 4 scenarios correct** (`stress`, `lapar`, `normal`, and pure `none` stream) |
-
----
-
 ## 4. Conclusion
 
 1. **Dataset Consolidation (`N = 2,182`)**: Combining verified 2.0-second `.wav` segments from `Dataset` (`721`) and `Dataset_FIX` (`1,461`) provides a balanced 4-class benchmark (`lapar`: `819`, `none`: `674`, `normal`: `541`, `stress`: `148`) capable of both condition classification and background noise rejection.
-2. **Feature Representation**: `MFCC 40 Default` (`125 × 40`, without delta expansion) consistently outperforms `MFCC 13`, `MFCC 20`, `MFCC 40 Improved` (`120` channels), and `Log-Mel Spectrogram` (`125 × 128`) in both accuracy (`94.82%`) and convergence speed (`11.59 s`).
+2. **Feature Representation**: `MFCC 40 Default` (`125 × 40`, without delta expansion) consistently outperforms `MFCC 13`, `MFCC 20`, `MFCC 40 Improved` (`120` channels), and `Log-Mel Spectrogram` (`125 × 128`) in classification accuracy (`94.82%`).
 3. **Architecture Generalization**: `CNN Improved` achieves the top holdout accuracy (`95.43%`), while `CNN Baseline` leads Stratified 5-Fold Cross-Validation (`94.09% ± 1.48%`, `OOF Recall none = 100.00%`) at a fraction of the parameter budget (`14,884` vs. `234,052`), outperforming `BiLSTM` (`91.93%`), `DNN` (`91.29%`), and unidirectional `LSTM` (`90.56%`).
 4. **Direct `float32` Mobile Readiness**: Because `CNN Baseline` requires only `14,884` parameters, exporting directly to full-precision `float32` TensorFlow Lite without post-training quantization yields a **66.02 KB** model (`0.133 ms` inference time) with zero quantization accuracy loss (`100.00%` match with Keras).
 
@@ -374,51 +333,7 @@ Models are evaluated using **Accuracy**, weighted **Precision**, weighted **Reca
 
 ## 5. Reproducibility & Code
 
-### 5.1 Project Structure
-
-```text
-Kambing/
-├── Dataset/                             ← Original 3-class audio clips (721 .wav files, 2.0s)
-│   ├── lapar/                           ← 247 samples
-│   ├── normal/                          ← 377 samples
-│   └── stress/                          ← 97 samples
-│
-├── Dataset_FIX/                         ← Margin-filtered 4-class clips (1,461 .wav files, 2.0s)
-│   ├── lapar/                           ← 572 samples
-│   ├── none/                            ← 674 samples
-│   ├── normal/                          ← 164 samples
-│   └── stress/                          ← 51 samples
-│
-├── First-Raw/                           ← Raw field recordings (.m4a / .mp3 / .wav)
-│   ├── lapar/
-│   ├── normal/
-│   └── stress/
-│
-├── Notebooks/
-│   ├── convert_wav.ipynb                ← Onset-centered & dead-zone margin WAV conversion
-│   ├── tahap3_none.ipynb                ← Stage-3 Dataset_FIX purification & 4-class experiments
-│   └── research_pipeline.ipynb          ← Combined Dataset + Dataset_FIX (N=2,182) & FP32 TFLite pipeline
-│
-├── Results/                             ← Generated figures, CSV summaries, and exported models
-│   ├── research_exp1_results.csv
-│   ├── research_exp2_results.csv
-│   ├── research_exp3_results.csv
-│   ├── research_exp4_holdout_results.csv
-│   ├── research_exp4_5fold_summary.csv
-│   ├── research_ringkasan_seluruh_eksperimen.csv
-│   └── Model_Research_Gabungan/
-│       ├── best_model_4kelas.keras
-│       ├── best_model_4kelas.tflite     ← 66.02 KB unquantized float32 TFLite model
-│       ├── cnn_baseline_4kelas.keras
-│       ├── cnn_baseline_4kelas.tflite
-│       ├── labels.txt
-│       └── model_config.json
-│
-├── app.py                               ← Streamlit inference application
-└── requirements.txt                     ← Python dependencies
-```
-
-### 5.2 Requirements
+### 5.1 Requirements
 
 - Python ≥ 3.10
 - See `requirements.txt` for full dependency list
@@ -434,7 +349,7 @@ Key libraries:
 | `numpy`, `pandas` | Numerical computation, tabular experiment summaries |
 | `streamlit` | Web inference interface |
 
-### 5.3 Running the Experiments
+### 5.2 Running the Experiments
 
 **Step 1 — Clone the repository:**
 ```bash
