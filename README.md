@@ -40,13 +40,13 @@ The goat condition detection application is available in two platforms:
    - [2.5 Imbalanced Handling](#25-imbalanced-handling)
    - [2.6 Feature Extraction](#26-feature-extraction)
    - [2.7 Modeling](#27-modeling)
-   - [2.8 Evaluation](#28-evaluation)
+   - [2.8 Evaluation & Deployment](#28-evaluation--deployment)
 3. [Results and Discussion](#3-results-and-discussion)
    - [3.1 Experiment 1: Class Imbalance Handling](#31-experiment-1-class-imbalance-handling)
    - [3.2 Experiment 2: MFCC Coefficient Optimization](#32-experiment-2-mfcc-coefficient-optimization)
    - [3.3 Experiment 3: Feature Extraction Comparison](#33-experiment-3-feature-extraction-comparison)
-   - [3.4 Experiment 4: Deep Learning Architecture Comparison](#34-experiment-4-deep-learning-architecture-comparison)
-   - [3.5 Overall Summary](#35-overall-summary)
+   - [3.4 Experiment 4: Deep Learning Architecture Comparison & 5-Fold Cross-Validation](#34-experiment-4-deep-learning-architecture-comparison--5-fold-cross-validation)
+   - [3.5 Overall Summary & Mobile TFLite Deployment](#35-overall-summary--mobile-tflite-deployment)
 4. [Conclusion](#4-conclusion)
 5. [Reproducibility & Code](#5-reproducibility--code)
 6. [Dataset Access](#6-dataset-access)
@@ -63,21 +63,21 @@ Traditional monitoring methods rely on direct human observation, which is labor-
 
 ### 1.2 Research Gap
 
-While audio-based animal monitoring has been explored for cattle [2], pigs [3], and poultry [4], studies on goats — particularly using primary datasets and systematic deep learning model comparisons — remain scarce. Furthermore, most existing studies either rely on secondary datasets, employ a single model architecture, or do not systematically investigate the optimal feature extraction configuration.
+While audio-based animal monitoring has been explored for cattle [2], pigs [3], and poultry [4], studies on goats — particularly using primary datasets, explicit open-set/background rejection (`none`), and systematic deep learning model comparisons — remain scarce. Furthermore, most existing studies either rely on small isolated datasets, employ a single model architecture without cross-validation, or do not evaluate unquantized edge deployment performance for real-world barn recordings.
 
 ### 1.3 Contributions
 
 This study makes the following contributions:
 
-1. **Primary Dataset**: A novel, field-recorded audio dataset of 717 Etawa PE goat vocalizations labeled into three conditions (Hungry, Normal, Stress), collected under controlled conditions.
-2. **Systematic Ablation Study**: Four sequential experiments investigating (i) class imbalance handling, (ii) MFCC coefficient optimization, (iii) feature extraction comparison, and (iv) deep learning architecture comparison.
-3. **Proposed Configuration**: The combination of **Class Weight + MFCC 40 + CNN Baseline** is identified as the optimal practical configuration, achieving **95.37% accuracy** with stable, generalizable performance across all three classes.
+1. **Combined Primary Dataset (`N = 2,182`)**: A standardized 2.0-second (`16,000 Hz`, Mono, `PCM_16`) audio dataset combining `Dataset` (`721` clips) and `Dataset_FIX` (`1,461` onset-centered, margin-filtered clips) across four classes: Hungry (`lapar`: `819`), Background / Non-Goat (`none`: `674`), Normal (`normal`: `541`), and Stress (`stress`: `148`).
+2. **Systematic Ablation & 5-Fold Cross-Validation**: Four sequential experiments evaluating (i) class imbalance handling, (ii) MFCC coefficient dimensionality, (iii) MFCC vs. Log-Mel Spectrogram representations, and (iv) five deep learning architectures (`CNN Baseline`, `DNN`, `CNN Improved`, unidirectional `LSTM`, and `BiLSTM`) under both `70/15/15` holdout evaluation and Stratified 5-Fold Cross-Validation.
+3. **Edge-Ready `float32` TFLite Deployment**: While **CNN Improved** achieves the highest holdout accuracy (**95.43%**, `234,052` parameters), **Class Weight + MFCC 40 Default + CNN Baseline** achieves **94.82%** holdout accuracy and the highest Stratified 5-Fold CV accuracy (**94.09% ± 1.48%**) using only **14,884 parameters** (`66.02 KB` unquantized `float32` `.tflite`, `0.133 ms` mean inference per 2.0-second clip).
 
 ---
 
 ## 2. Proposed Method
 
-The overall system architecture follows a sequential pipeline to process raw audio into actionable predictions. This workflow is implemented in `Notebooks/research_experiments.ipynb`.
+The overall system architecture follows a sequential pipeline to process standardized 2.0-second `.wav` recordings into condition predictions and mobile deployment artifacts. Raw audio conversion and acoustic margin filtering are documented in `Notebooks/convert_wav.ipynb`, while the complete 4-experiment modeling and deployment pipeline is implemented in `Notebooks/research_pipeline.ipynb`.
 
 ```text
 ┌────────────────────────────┐
@@ -124,156 +124,113 @@ The first step in the implementation initializes the software environment. The c
 
 ### 2.2 Load Dataset
 
-The dataset was collected as **primary data** directly from a goat farm using high-quality audio recording equipment under controlled conditions to minimize environmental noise. 
+The dataset was collected as **primary data** directly from goat barn environments and standardized into `2.0-second` mono `.wav` clips (`16,000 Hz`, `PCM_16`). In `Notebooks/research_pipeline.ipynb`, pre-cleaned clips from two complementary directories — `Dataset/` (`721` files across three goat vocal classes) and `Dataset_FIX/` (`1,461` files across four classes refined via onset-centered windowing and acoustic margin filtering) — are combined without file duplication.
 
-The system loads audio files (.wav format, segmented to 2.0 seconds) from the local directory structure (`Dataset/lapar`, `Dataset/normal`, `Dataset/stress`). Each audio file is associated with a label based on its folder name. 
+| Label | Condition | Acoustic & Behavioral Observation |
+|-------|-----------|-----------------------------------|
+| **`lapar` (Hungry)** | Feed-deprived state | Repetitive bleat bursts throughout the 2.0-second window as goats approach the feed area |
+| **`none` (Non-Goat / Background)** | Silence & ambient barn noise | Pure silence or low-amplitude non-tonal barn background without goat vocalizations |
+| **`normal` (Normal)** | Resting / content state | Shorter, lower-arousal contact bleats during rumination or calm interaction |
+| **`stress` (Stress)** | Psycho-physiological distress | High-intensity harmonic energy extending above 4,000 Hz during isolation or environmental stress |
 
-| Label | Condition | Behavioral Observation During Recording |
-|-------|-----------|----------------------------------------|
-| **Hungry** | Feed-deprived state | Goats actively approaching feed area; repetitive short bleats |
-| **Normal** | Resting / content state | Goats ruminating, grazing, or calm social interaction |
-| **Stress** | Psycho-physiological stress | Goats isolated, exposed to unfamiliar stimuli, or high heat |
-
-**Dataset Statistics:**
-The dataset contains 717 files in total. The class distribution reflects the natural imbalance encountered in real-world farm settings.
-- Hungry: 247 samples (34.4%)
-- Normal: 373 samples (52.0%)
-- Stress: 97 samples (13.5%)
+**Combined Dataset Statistics (`N = 2,182`):**
+The class distribution reflects natural occurrence frequencies in operational barn recordings (imbalance ratio `5.53 : 1` between the largest and smallest classes):
+- `lapar` (Hungry): **819** samples (**37.53%**)
+- `none` (Background / Non-Goat): **674** samples (**30.89%**)
+- `normal` (Normal): **541** samples (**24.79%**)
+- `stress` (Stress): **148** samples (**6.78%**)
 
 ### 2.3 Split Data
 
-To ensure fair evaluation and prevent data leakage, the loaded dataset is divided into three distinct subsets using stratified splitting (`train_test_split` from `scikit-learn`). This maintains the original class proportions across all sets:
+To prevent data leakage, the `2,182` samples are partitioned into three mutually exclusive subsets using stratified splitting (`SEED = 42`), preserving class proportions across every subset:
 
-| Subset | Ratio | Count | Purpose in the Code |
-|--------|-------|-------|---------------------|
-| Training | 70% | ~501 samples | Used by the `model.fit()` function to adjust network weights. |
-| Validation | 15% | ~108 samples | Used by `EarlyStopping` to monitor for overfitting during training. |
-| Test | 15% | ~108 samples | Used by `evaluate_model()` to measure final real-world performance. |
+| Subset | Ratio | Count | Class Breakdown (`lapar` / `none` / `normal` / `stress`) | Purpose |
+|--------|-------|-------|----------------------------------------------------------|---------|
+| Training | 70% | 1,527 samples | 573 / 472 / 379 / 103 | Model parameter updates (and waveform augmentation in Exp 1 Scenarios 3–4). |
+| Validation | 15% | 327 samples | 123 / 101 / 81 / 22 | Monitored by `EarlyStopping` and `ReduceLROnPlateau`. |
+| Test | 15% | 328 samples | 123 / 101 / 81 / 23 | Held-out evaluation for Experiments 1–4 and TFLite verification. |
 
-All experiments use the identical train/validation/test split (controlled by `SEED = 42`).
+In addition to the `70/15/15` holdout split, Experiment 4 conducts **Stratified 5-Fold Cross-Validation** across all `2,182` samples to measure out-of-fold generalization stability across architectures.
 
 ### 2.4 Preprocessing
 
-Before feature extraction, raw `.m4a` recordings undergo a preprocessing pipeline to standardize the inputs. 
+Raw field recordings (`.m4a`, `.mp3`, `.wav`, `.aac`, `.ogg`) in `First-Raw/` are converted into `Dataset_FIX/` via `Notebooks/convert_wav.ipynb` prior to running `Notebooks/research_pipeline.ipynb`:
 
 ```text
-[Raw Recording] 
-  (.m4a format)
+[Raw Barn Recording]
+  (First-Raw/{lapar, normal, stress})
        │
        ▼
-[Format Conversion] 
-  (FFmpeg: .m4a → .wav, Mono, 16,000 Hz)
+[FFmpeg Decoding]
+  (Mono, 16,000 Hz, 16-bit PCM)
        │
        ▼
-[Segmentation] 
-  (2.0-second fixed-length clips)
+[Onset-Centered Windowing]
+  (2.0-second window starting 0.35s before local RMS energy peaks)
        │
        ▼
-[Silence & Noise Filtering] 
-  (RMS Energy + ZCR + Spectral Centroid + Spectral Flatness)
+[Dead-Zone Margin Filtering]
+  (RMS + Relative RMS + Active Ratio + ZCR + Centroid + Flatness + Vocal Band 250–3800 Hz + Core Ratio)
        │
-       ▼
-  Is it a valid vocalization?
-   YES                      NO
-    ▼                        ▼
-[Labeled Clip]           [Rejected]
-({class}_{index}.wav)    (noise_{index}.wav)
+       ├── Pure Goat Vocalization ──► Dataset_FIX/{lapar, normal, stress}/{class} {n}.wav
+       ├── Pure Silence / Ambient ──► Dataset_FIX/none/none {n}.wav
+       └── Ambiguous Gray-Zone   ──► Discarded
 ```
 
-In the codebase, `librosa` loads these standardized 2.0-second clips at 16,000 Hz. Any audio that is shorter than 2 seconds is zero-padded, and anything longer is truncated to ensure a consistent input shape for the neural networks.
+Because `Dataset/` and `Dataset_FIX/` already contain verified 2.0-second `.wav` files (`32,000` samples at `16,000 Hz`), `Notebooks/research_pipeline.ipynb` loads the waveforms directly without re-running raw audio conversion.
 
 ### 2.5 Imbalanced Handling
 
-Because the 'Normal' class dominates the dataset, the system implements techniques to prevent the AI from becoming biased. The code evaluates several strategies:
+Four training-set strategies are evaluated in Experiment 1 (`augmentation` is applied strictly to the `1,527` training waveforms):
 
-1. **Gaussian Noise**: Adding static noise.
+1. **Scenario 1 — Raw (No Class Weight)**: Direct training on the original imbalanced training distribution (`1,527` samples).
+2. **Scenario 2 — Class Weight (Control Strategy)**: Balanced loss weighting inversely proportional to class frequency (`lapar: 0.666`, `none: 0.809`, `normal: 1.007`, `stress: 3.706`):
    ```text
-   New Signal = Original Signal + (Noise Factor × Random Noise)
-   * Noise Factor = 0.005
+   Weight = Total_Train_Samples / (Num_Classes × Class_Train_Samples)
    ```
-2. **Time Shift**: Shifting the audio timeline.
-   ```text
-   New Signal = Original Signal shifted left or right by a random amount
-   * Shift Amount = Up to ±20% of the total signal length
-   ```
-3. **Pitch Shift**: Changing the tone.
-   ```text
-   New Signal = Original Signal with pitch raised or lowered
-   * Pitch Change = Between -2 to +2 semitones
-   ```
-4. **Time Stretch**: Changing the speed.
-   ```text
-   New Signal = Original Signal played faster or slower
-   * Speed Rate = Between 0.8x to 1.2x of normal speed
-   ```
-5. **Class Weight (The Proposed Strategy)**: Instead of creating fake audio using the methods above, the system mathematically assigns higher importance to minority classes (Hungry and Stress) during training loss calculation.
-   ```text
-   Weight = (Total Samples) / (Number of Classes × Samples in this Class)
-   ```
+3. **Scenario 3 — Balance Augmentation (`573` samples/class)**: Waveform augmentation (Gaussian noise, random time shift, pitch shift, and time stretch) equalizing minority classes to the majority class count (`2,292` total training samples).
+4. **Scenario 4 — Oversampling Augmentation (`700` samples/class)**: Augmenting every class up to `700` samples (`2,800` total training samples).
 
 ### 2.6 Feature Extraction
 
-The raw audio waveform is transformed into Mel-Frequency Cepstral Coefficients (MFCCs). MFCCs model the short-term power spectrum of audio on a perceptually-motivated scale, making them ideal for biological vocalizations.
+Each 2.0-second clip (`32,000` samples) is framed with `N_FFT = 512` (`32 ms`) and `HOP_LENGTH = 256` (`16 ms`), producing `125` temporal frames:
 
-In the notebook, the `extract_mfcc` function executes the following pipeline:
 ```text
-[Audio Signal] 
-  (2.0s × 16,000 Hz = 32,000 samples)
+[Audio Signal] (32,000 samples @ 16,000 Hz)
        │
        ▼
-[Framing] 
-  (Frame size: 512, Hop length: 256 → 125 frames)
+[Framing & STFT] (N_FFT = 512, Hop = 256 → 125 frames)
        │
        ▼
-[Short-Time Fourier Transform (STFT)] 
-  (Extract frequency content)
+[Mel Filter Bank & Log Power] (128 Mel bands → Log-Mel Spectrogram: 125 × 128)
        │
        ▼
-[Mel Filter Bank] 
-  (128 filters, mimics human hearing)
-       │
-       ▼
-[Log Compression] 
-  (Convert power to decibels)
-       │
-       ▼
-[Discrete Cosine Transform (DCT)] 
-  (Retain N_MFCC coefficients)
-       │
-       ▼
-[Output Matrix] 
-  (125 frames × N_MFCC)
+[Discrete Cosine Transform (DCT)]
+       ├── MFCC 13          (125 × 13)
+       ├── MFCC 20          (125 × 20)
+       ├── MFCC 40 Default  (125 × 40)
+       └── MFCC 40 Improved (125 × 120: Static + Δ + ΔΔ, cepstral liftering)
 ```
-
-The system evaluates different numbers of coefficients (13, 20, 40). **MFCC 40** is selected as the default configuration as it provides the optimal balance of spectral detail without overwhelming the model.
 
 ### 2.7 Modeling
 
-The system defines and compiles deep learning models using `tensorflow.keras`. Four architectures are tested:
+Five neural network architectures are evaluated in `Notebooks/research_pipeline.ipynb`:
 
-1. **CNN Baseline**: A lightweight Convolutional Neural Network (~12,500 parameters). Uses 1D Convolutions (`Conv1D`) and `MaxPooling1D` to scan the time-series MFCC data.
-2. **CNN Advanced**: A deeper CNN (~215,000 parameters) with L2 regularization, Batch Normalization, and Spatial Dropout.
-3. **DNN**: A fully connected Deep Neural Network that flattens the MFCC matrix into a 1D vector.
-4. **LSTM**: A Bidirectional Recurrent Neural Network designed for time-series data.
+1. **CNN Baseline (`14,884` parameters on `125 × 40`)**: Two `Conv1D` blocks (`32` and `64` filters, `kernel_size=3`, `BatchNormalization`, `MaxPooling1D`), `GlobalAveragePooling1D`, `Dense(64)` with `Dropout(0.3)`, and `Dense(4, softmax)`.
+2. **DNN (`2,736,836` parameters)**: Flattens `(125, 40)` into `5,000` inputs followed by dense layers (`512`, `256`, `128`) with `BatchNormalization` and `Dropout`.
+3. **CNN Improved (`234,052` parameters)**: Three multi-layer `Conv1D` blocks (`64`, `128`, `128` filters) with L2 regularization (`1e-4`), `BatchNormalization`, `SpatialDropout1D`, `GlobalAveragePooling1D`, and `Dense(128)`.
+4. **LSTM (`42,052` parameters)**: Two stacked unidirectional `LSTM` layers (`64` and `32` units, L2 `1e-4`, `BatchNormalization`, `Dropout(0.3)`) followed by `Dense(64)`.
+5. **BiLSTM (`100,164` parameters)**: Two stacked bidirectional `LSTM` layers (`64` and `32` units per direction, L2 `1e-4`, `BatchNormalization`, `Dropout(0.3)`) followed by `Dense(64)`.
 
 **Training Configuration:**
-- **Optimizer:** Adam (learning rate = 1e-3)
+- **Optimizer:** Adam (`learning_rate = 1e-3`, `1e-4` for DNN)
 - **Loss Function:** Categorical Cross-Entropy
-- **Batch Size:** 32
-- **Callbacks:** `EarlyStopping` (stops training if validation loss doesn't improve for 20 epochs), `ReduceLROnPlateau` (lowers learning rate if progress stalls), and `ModelCheckpoint` (saves the best model weights).
+- **Batch Size / Max Epochs:** `32` / `150` epochs
+- **Callbacks:** `EarlyStopping(monitor='val_loss', patience=20, restore_best_weights=True)` and `ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=8, min_lr=1e-6)`. Both early-stopped runtime and full 150-epoch runtime are recorded for every configuration.
 
-### 2.8 Evaluation
+### 2.8 Evaluation & Deployment
 
-Once trained, the models are evaluated on the 15% Test Set using the `evaluate_model` function. The system generates a classification report and a confusion matrix.
-
-Metrics calculated include:
-- **Accuracy**: Overall proportion of correct predictions.
-- **Precision**: Per-class prediction reliability (how many predicted as a class were actually correct).
-- **Recall**: Per-class detection completeness (how many of a class were correctly detected).
-- **F1 Score**: Harmonic mean of Precision and Recall.
-- **ROC-AUC**: Discrimination capability across thresholds.
-
-The codebase automatically aggregates these results into a final CSV summary table for comparison across the 4 experiments.
+Models are evaluated using **Accuracy**, weighted **Precision**, weighted **Recall**, **Weighted F1**, **Macro F1** (in 5-Fold CV), and multi-class **ROC-AUC** (`ovr`). The selected deployment architecture is exported directly to **unquantized (`float32`) TensorFlow Lite** (`Results/Model_Research_Gabungan/best_model_4kelas.tflite`) and tested on both the held-out test set (`N = 328`) and continuous multi-second audio streams via an automatic 2.0-second window selector.
 
 ---
 
@@ -281,149 +238,139 @@ The codebase automatically aggregates these results into a final CSV summary tab
 
 ### 3.1 Experiment 1: Class Imbalance Handling
 
-**Objective:** Identify the most effective strategy for handling the natural class imbalance in the dataset (Normal: 52%, Hungry: 34.4%, Stress: 13.5%).
+**Objective:** Evaluate four class-imbalance strategies on the 4-class combined dataset (`lapar`: 37.53%, `none`: 30.89%, `normal`: 24.79%, `stress`: 6.78%).
 
-**Controlled variables:** CNN Baseline model; MFCC 40 Default features.
+**Controlled variables:** `CNN Baseline` architecture; `MFCC 40` features (`N_test = 328`).
 
-| Variant | Accuracy | Precision | Recall | F1 | ROC-AUC | Time (s) |
-|---------|----------|-----------|--------|----|---------|----------|
-| Raw (No Class Weight) | 0.9537 | 0.9553 | 0.9537 | 0.9534 | 0.9960 | 20.13 |
-| ⭐ **Class Weight** | **0.9537** | **0.9548** | **0.9537** | **0.9538** | **0.9961** | **19.10** |
-| Balance Augmentation | 0.9352 | 0.9361 | 0.9352 | 0.9355 | 0.9947 | 20.87 |
-| Augment 500/class | 0.9074 | 0.9087 | 0.9074 | 0.9077 | 0.9890 | 31.67 |
+| Variant | Accuracy | Precision | Recall | Weighted F1 | ROC-AUC | Best Epoch | Stop Epoch | Early Stop (s) | Full 150 Ep (s) |
+|---------|----------|-----------|--------|-------------|---------|------------|------------|----------------|-----------------|
+| 1. Raw (No Class Weight) | 0.9421 | 0.9464 | 0.9421 | 0.9422 | 0.9946 | 5 | 25/150 | 12.56 | 64.59 |
+| **2. Class Weight (Control)** | **0.9329** | **0.9341** | **0.9329** | **0.9331** | **0.9931** | **16** | **36/150** | **18.80** | **67.77** |
+| 3. Balance Augmentation (573/class) | 0.9360 | 0.9359 | 0.9360 | 0.9359 | **0.9951** | 7 | 27/150 | 17.72 | 94.29 |
+| **4. Augment 700/class** | **0.9451** | **0.9451** | **0.9451** | **0.9451** | 0.9947 | 8 | 28/150 | 21.81 | 111.26 |
 
-> [!NOTE]
-> ⭐ **Class Weight** is selected as the optimal strategy. Although Raw (No CW) achieves identical accuracy, Class Weight yields a marginally higher F1 score (0.9538 vs. 0.9534) and ROC-AUC (0.9961 vs. 0.9960), while training 5% faster. Augmentation-based strategies consistently underperform, as synthetic samples introduce distributional shift that reduces generalization on real test data.
-
-**Key Finding:** Augmenting data does not improve — and often degrades — performance on this dataset. The class weighting mechanism effectively corrects for imbalance without altering the training data distribution.
+**Analysis:** All four scenarios yield test accuracy within `93.29%–94.51%`. Oversampling to `700` samples per class (`2,800` training clips) reaches the highest holdout accuracy and Weighted F1 (`94.51%`, `F1 stress = 1.00`), at `1.64×` the 150-epoch training time of unaugmented training. Applying **Class Weight** (`3.706×` penalty on `stress`) increases `stress` precision from `0.88` (Raw) to `0.96` (`F1 = 0.98`) without adding synthetic waveforms. To keep Experiments 2–4 strictly grounded in authentic recorded signals without synthetic augmentation variance, **Class Weight** on the original training set is used as the controlled baseline strategy.
 
 ---
 
 ### 3.2 Experiment 2: MFCC Coefficient Optimization
 
-**Objective:** Determine the optimal number of MFCC coefficients that maximizes classification accuracy without overfitting.
+**Objective:** Determine the MFCC dimensionality that maximizes 4-class discrimination and training efficiency.
 
-**Controlled variables:** CNN Baseline model; Class Weight strategy.
+**Controlled variables:** `CNN Baseline` architecture; `Class Weight` strategy (`N_test = 328`).
 
-| Variant | N_MFCC | Input Shape | Accuracy | Precision | Recall | F1 | ROC-AUC | Time (s) |
-|---------|--------|-------------|----------|-----------|--------|----|---------|----------|
-| MFCC 13 | 13 | 125 × 13 | 0.9352 | 0.9350 | 0.9352 | 0.9341 | 0.9942 | 47.95 |
-| MFCC 20 | 20 | 125 × 20 | 0.9907 | 0.9910 | 0.9907 | 0.9908 | 0.9989 | 23.76 |
-| ⭐ **MFCC 40 Default** | **40** | **125 × 40** | **0.9537** | **0.9548** | **0.9537** | **0.9538** | **0.9961** | **16.08** |
-| MFCC 40 Improved | 40 + Δ + ΔΔ | 125 × 120 | 0.9444 | 0.9469 | 0.9444 | 0.9441 | 0.9946 | 18.44 |
+| Variant | Input Shape | Parameters | Accuracy | Precision | Recall | Weighted F1 | ROC-AUC | Best Epoch | Stop Epoch | Early Stop (s) | Full 150 Ep (s) |
+|---------|-------------|------------|----------|-----------|--------|-------------|---------|------------|------------|----------------|-----------------|
+| MFCC 13 | 125 × 13 | 12,292 | 0.9268 | 0.9307 | 0.9268 | 0.9273 | 0.9883 | 11 | 31/150 | 17.89 | 67.78 |
+| MFCC 20 | 125 × 20 | 12,964 | 0.9299 | 0.9312 | 0.9299 | 0.9299 | 0.9923 | 8 | 28/150 | 14.77 | 62.01 |
+| **MFCC 40 Default** | **125 × 40** | **14,884** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
+| MFCC 40 Improved (Static + Δ + ΔΔ) | 125 × 120 | 22,564 | 0.9329 | 0.9373 | 0.9329 | 0.9335 | 0.9927 | 7 | 27/150 | 19.64 | 80.48 |
 
-> [!NOTE]
-> ⭐ **MFCC 40 Default** is selected as the proposed configuration for this study. While MFCC 20 achieves the highest raw accuracy (99.07%), MFCC 40 Default represents the **standard and more generalizable configuration** in the audio classification literature, offers the **fastest training time (16.08 s)**, and maintains robust performance (95.37%). MFCC 40 with delta features underperforms MFCC 40 Default, suggesting that temporal derivatives introduce redundancy at this dataset scale.
-
-**Key Finding:** 13 coefficients are insufficient (underfitting — not enough spectral detail), while 40 with delta features over-parameterizes the representation relative to the dataset size. **MFCC 40 Default** strikes the optimal balance between spectral richness and model simplicity.
+**Analysis:** **MFCC 40 Default** achieves the highest accuracy (`94.82%`), Weighted F1 (`0.9484`), and ROC-AUC (`0.9945`), while also converging fastest (`11.59 s` early stop; `50.74 s` for 150 epochs). Lower-order representations (`MFCC 13` and `MFCC 20`) lose fine upper-harmonic separation between `lapar`, `normal`, and `stress`, whereas appending first- and second-order delta channels (`MFCC 40 Improved`, `120` channels) increases parameter count to `22,564` and reduces test accuracy by `1.53` percentage points.
 
 ---
 
 ### 3.3 Experiment 3: Feature Extraction Comparison
 
-**Objective:** Compare MFCC against Log-Mel Spectrogram as an alternative feature representation.
+**Objective:** Compare decorrelated cepstral features (`MFCC 40 Default`) against full-band `Log-Mel Spectrogram` (`128` Mel bands).
 
-**Controlled variables:** CNN Baseline model; Class Weight strategy.
+**Controlled variables:** `CNN Baseline` architecture; `Class Weight` strategy (`N_test = 328`).
 
-| Variant | Method | Input Shape | Accuracy | Precision | Recall | F1 | ROC-AUC | Time (s) |
-|---------|--------|-------------|----------|-----------|--------|----|---------|----------|
-| **MFCC 40 Default** ⭐ | Cepstral | 125 × 40 | **0.9537** | **0.9548** | **0.9537** | **0.9538** | **0.9961** | **16.08** |
-| Log-Mel Spectrogram | Spectral | 125 × 128 | 0.9167 | 0.9167 | 0.9167 | 0.9167 | 0.9754 | 49.49 |
+| Variant | Representation | Input Shape | Parameters | Accuracy | Precision | Recall | Weighted F1 | ROC-AUC | Best Epoch | Stop Epoch | Early Stop (s) | Full 150 Ep (s) |
+|---------|----------------|-------------|------------|----------|-----------|--------|-------------|---------|------------|------------|----------------|-----------------|
+| **MFCC 40 Default** | Cepstral | **125 × 40** | **14,884** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
+| Log-Mel Spectrogram | Spectral | 125 × 128 | 23,332 | 0.9360 | 0.9391 | 0.9360 | 0.9360 | 0.9941 | 62 | 82/150 | 40.52 | 74.39 |
+
+**Analysis:** **MFCC 40 Default** outperforms `Log-Mel Spectrogram` by `+1.22` percentage points (`94.82%` vs. `93.60%`) while using `36.2%` fewer parameters (`14,884` vs. `23,332`). In addition, `MFCC 40 Default` reaches its optimal validation loss at epoch `10` (`11.59 s`), whereas `Log-Mel Spectrogram` requires `62` epochs (`40.52 s` early stop). Accordingly, `MFCC 40 Default` is carried forward to Experiment 4.
+
+---
+
+### 3.4 Experiment 4: Deep Learning Architecture Comparison & 5-Fold Cross-Validation
+
+**Objective:** Compare five neural network architectures (`CNN Baseline`, `DNN`, `CNN Improved`, unidirectional `LSTM`, and `BiLSTM`) on `MFCC 40 Default` (`125 × 40`) with `Class Weight` under both the `70/15/15` holdout split and Stratified 5-Fold Cross-Validation.
+
+#### 3.4.1 Holdout Evaluation (`N_test = 328`)
+
+| Architecture | Structure | Parameters | Accuracy | Precision | Recall | Weighted F1 | ROC-AUC | Best Epoch | Stop Epoch | Early Stop (s) | Full 150 Ep (s) |
+|--------------|-----------|------------|----------|-----------|--------|-------------|---------|------------|------------|----------------|-----------------|
+| **CNN Baseline** | 2-block Conv1D + BN | **14,884** | 0.9482 | 0.9518 | 0.9482 | 0.9484 | 0.9945 | 10 | 30/150 | **11.59** | **50.74** |
+| DNN | 3-layer Dense + BN | 2,736,836 | 0.9055 | 0.9061 | 0.9055 | 0.9057 | 0.9854 | 6 | 26/150 | 43.40 | 222.41 |
+| **CNN Improved** | 3-block Conv1D + SpatialDropout | 234,052 | **0.9543** | **0.9545** | **0.9543** | **0.9543** | **0.9956** | 13 | 33/150 | 41.76 | 175.68 |
+| LSTM | 2-layer Unidirectional LSTM | 42,052 | 0.8506 | 0.8570 | 0.8506 | 0.8518 | 0.9693 | 6 | 26/150 | 84.57 | 508.82 |
+| BiLSTM | 2-layer Bidirectional LSTM | 100,164 | 0.9177 | 0.9180 | 0.9177 | 0.9178 | 0.9884 | 16 | 36/150 | 148.20 | 620.94 |
+
+#### 3.4.2 Stratified 5-Fold Cross-Validation (`N = 2,182`)
+
+| Architecture | Parameters | Accuracy (Mean ± Std) | Weighted F1 (Mean ± Std) | Macro F1 (Mean ± Std) | ROC-AUC (Mean ± Std) | OOF `none` Recall | OOF `stress` Recall | Total 5-Fold Time (s) |
+|--------------|------------|-----------------------|--------------------------|-----------------------|----------------------|-------------------|---------------------|-----------------------|
+| **CNN Baseline** | **14,884** | **0.9409 ± 0.0148** | **0.9408 ± 0.0149** | **0.9416 ± 0.0217** | **0.9918 ± 0.0022** | **100.00%** (674/674) | 93.92% (139/148) | **89.83** |
+| DNN | 2,736,836 | 0.9129 ± 0.0170 | 0.9131 ± 0.0169 | 0.9103 ± 0.0173 | 0.9817 ± 0.0071 | 100.00% (674/674) | 88.51% (131/148) | 217.33 |
+| **CNN Improved** | 234,052 | 0.9400 ± 0.0111 | 0.9400 ± 0.0110 | 0.9399 ± 0.0164 | 0.9915 ± 0.0029 | 100.00% (674/674) | **95.27%** (141/148) | 212.78 |
+| LSTM | 42,052 | 0.9056 ± 0.0189 | 0.9055 ± 0.0185 | 0.9013 ± 0.0246 | 0.9810 ± 0.0031 | 99.85% | 91.22% | 718.28 |
+| BiLSTM | 100,164 | 0.9193 ± 0.0143 | 0.9194 ± 0.0145 | 0.9164 ± 0.0186 | 0.9858 ± 0.0046 | 99.85% (673/674) | 91.22% (135/148) | 901.05 |
+
+**Discussion:**
+- **1D Convolutional Models (`CNN Baseline` & `CNN Improved`)**: On the holdout test set, `CNN Improved` reaches the highest accuracy (`95.43%`), followed closely by `CNN Baseline` (`94.82%`). Across Stratified 5-Fold Cross-Validation (`N = 2,182`), both models perform above `94%`, with `CNN Baseline` achieving the highest mean accuracy (`94.09% ± 1.48%`) and `Macro F1` (`0.9416`), while `CNN Improved` exhibits the lowest fold-to-fold standard deviation (`± 1.11%`) and highest out-of-fold `stress` recall (`95.27%`). Both achieve **100.00% (`674/674`) recall on `none`**, preventing false alarms on barn background audio.
+- **Recurrent Models (`LSTM` vs. `BiLSTM`)**: Bidirectional context improves holdout accuracy from `85.06%` (`LSTM`) to `91.77%` (`BiLSTM`) and 5-fold mean accuracy from `90.56%` to `91.93%`, at the cost of long sequential training times (`718.28 s` and `901.05 s` across 5 folds — `8–10×` slower than `CNN Baseline`). On fixed 2.0-second (`125`-frame) clips, local temporal-cepstral convolutions capture bleat harmonics more effectively than sequential gate recurrence.
+- **Dense Network (`DNN`)**: Flattening `(125, 40)` inflates parameter count to `2.74M` while discarding local frame adjacency, limiting 5-fold accuracy to `91.29%`.
+
+---
+
+### 3.5 Overall Summary & Mobile TFLite Deployment
+
+#### 3.5.1 Complete Holdout Experiment Results (`15` Configurations)
+
+| Experiment | Variant | Accuracy | Precision | Recall | Weighted F1 | ROC-AUC | Best Epoch | Stop Epoch | Early Stop (s) | Full 150 Ep (s) |
+|------------|---------|----------|-----------|--------|-------------|---------|------------|------------|----------------|-----------------|
+| Eks 1: Imbalance | 1. Raw (No CW) | 0.9421 | 0.9464 | 0.9421 | 0.9422 | 0.9946 | 5 | 25/150 | 12.56 | 64.59 |
+| Eks 1: Imbalance | 2. Class Weight | 0.9329 | 0.9341 | 0.9329 | 0.9331 | 0.9931 | 16 | 36/150 | 18.80 | 67.77 |
+| Eks 1: Imbalance | 3. Balance Aug. | 0.9360 | 0.9359 | 0.9360 | 0.9359 | 0.9951 | 7 | 27/150 | 17.72 | 94.29 |
+| Eks 1: Imbalance | 4. Aug 700/class | 0.9451 | 0.9451 | 0.9451 | 0.9451 | 0.9947 | 8 | 28/150 | 21.81 | 111.26 |
+| Eks 2: MFCC Optim. | MFCC 13 | 0.9268 | 0.9307 | 0.9268 | 0.9273 | 0.9883 | 11 | 31/150 | 17.89 | 67.78 |
+| Eks 2: MFCC Optim. | MFCC 20 | 0.9299 | 0.9312 | 0.9299 | 0.9299 | 0.9923 | 8 | 28/150 | 14.77 | 62.01 |
+| Eks 2: MFCC Optim. | **MFCC 40 Default** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
+| Eks 2: MFCC Optim. | MFCC 40 Improved | 0.9329 | 0.9373 | 0.9329 | 0.9335 | 0.9927 | 7 | 27/150 | 19.64 | 80.48 |
+| Eks 3: Feature Extr. | **MFCC 40 Default** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
+| Eks 3: Feature Extr. | Log-Mel Spectrogram | 0.9360 | 0.9391 | 0.9360 | 0.9360 | 0.9941 | 62 | 82/150 | 40.52 | 74.39 |
+| Eks 4: Model DL | **CNN Baseline (Deployed)** | **0.9482** | **0.9518** | **0.9482** | **0.9484** | **0.9945** | **10** | **30/150** | **11.59** | **50.74** |
+| Eks 4: Model DL | DNN | 0.9055 | 0.9061 | 0.9055 | 0.9057 | 0.9854 | 6 | 26/150 | 43.40 | 222.41 |
+| Eks 4: Model DL | **CNN Improved (Best Holdout)** | **0.9543** | **0.9545** | **0.9543** | **0.9543** | **0.9956** | **13** | **33/150** | **41.76** | **175.68** |
+| Eks 4: Model DL | LSTM | 0.8506 | 0.8570 | 0.8506 | 0.8518 | 0.9693 | 6 | 26/150 | 84.57 | 508.82 |
+| Eks 4: Model DL | BiLSTM | 0.9177 | 0.9180 | 0.9177 | 0.9178 | 0.9884 | 16 | 36/150 | 148.20 | 620.94 |
+
+#### 3.5.2 Selected Mobile Deployment Configuration (`float32`, Unquantized)
 
 > [!IMPORTANT]
-> MFCC outperforms Log-Mel Spectrogram by a substantial margin (95.37% vs. 91.67% accuracy; +4.7 pp). The DCT step in MFCC computation decorrelates the spectral features and compresses them into a compact representation, which is better suited for the limited dataset size. Log-Mel retains the full correlated spectral matrix (125 × 128), making it harder for the model to learn discriminative patterns without more training data.
-
----
-
-### 3.4 Experiment 4: Deep Learning Architecture Comparison
-
-**Objective:** Compare three deep learning architectures (DNN, CNN Advanced, LSTM) on the best feature configuration identified in prior experiments.
-
-**Controlled variables:** Class Weight; MFCC 20 features (used here as ablation reference for architecture comparison).
-
-| Variant | Architecture | Parameters | Accuracy | Precision | Recall | F1 | ROC-AUC | Time (s) |
-|---------|-------------|------------|----------|-----------|--------|----|---------|----------|
-| DNN | 4-layer Dense | ~1.3M | 0.9352 | 0.9419 | 0.9352 | 0.9356 | 0.9914 | 33.18 |
-| CNN Advanced | 3-block Conv1D | ~215K | 0.9352 | 0.9423 | 0.9352 | 0.9358 | 0.9970 | 43.48 |
-| LSTM | 3-layer BiLSTM | ~320K | 0.9259 | 0.9288 | 0.9259 | 0.9265 | 0.9929 | 904.30 |
-
-**Discussion:** All three complex architectures underperform the CNN Baseline (95.37%) despite using the same MFCC 20 features that yielded 99.07% with the Baseline. This confirms **Occam's Razor** in deep learning: for small datasets (~500 training samples), model complexity is a liability. Over-parameterized models tend to fit spurious patterns in the training set that do not generalize.
-
-| Architecture | Relative Strength | Weakness |
-|-------------|------------------|---------| 
-| DNN | Fast, simple | Discards spatial MFCC structure by flattening |
-| CNN Advanced | Strong feature hierarchy | Overfits small training set (215K params) |
-| LSTM | Models temporal dependencies | Extremely slow (15× slower than CNN); marginal benefit on 2s clips |
-
----
-
-### 3.5 Overall Summary
-
-#### 3.5.1 Complete Experiment Results Table
-
-| Experiment | Variant | Accuracy | Precision | Recall | F1 | ROC-AUC | Time (s) |
-|-----------|---------|----------|-----------|--------|----|---------|----------|
-| Eks 1: Imbalance | Raw (No CW) | 0.9537 | 0.9553 | 0.9537 | 0.9534 | 0.9960 | 20.13 |
-| Eks 1: Imbalance | **⭐ Class Weight** | **0.9537** | **0.9548** | **0.9537** | **0.9538** | **0.9961** | **19.10** |
-| Eks 1: Imbalance | Balance Aug. | 0.9352 | 0.9361 | 0.9352 | 0.9355 | 0.9947 | 20.87 |
-| Eks 1: Imbalance | Aug 500/class | 0.9074 | 0.9087 | 0.9074 | 0.9077 | 0.9890 | 31.67 |
-| Eks 2: MFCC Optim. | MFCC 13 | 0.9352 | 0.9350 | 0.9352 | 0.9341 | 0.9942 | 47.95 |
-| Eks 2: MFCC Optim. | MFCC 20 | 0.9907 | 0.9910 | 0.9907 | 0.9908 | 0.9989 | 23.76 |
-| Eks 2: MFCC Optim. | **⭐ MFCC 40 Default** | **0.9537** | **0.9548** | **0.9537** | **0.9538** | **0.9961** | **16.08** |
-| Eks 2: MFCC Optim. | MFCC 40 Improved | 0.9444 | 0.9469 | 0.9444 | 0.9441 | 0.9946 | 18.44 |
-| Eks 3: Feature Extr. | **⭐ MFCC 40** | **0.9537** | **0.9548** | **0.9537** | **0.9538** | **0.9961** | **16.08** |
-| Eks 3: Feature Extr. | Log-Mel Spectrogram | 0.9167 | 0.9167 | 0.9167 | 0.9167 | 0.9754 | 49.49 |
-| Eks 4: Model DL | DNN | 0.9352 | 0.9419 | 0.9352 | 0.9356 | 0.9914 | 33.18 |
-| Eks 4: Model DL | CNN Advanced | 0.9352 | 0.9423 | 0.9352 | 0.9358 | 0.9970 | 43.48 |
-| Eks 4: Model DL | LSTM | 0.9259 | 0.9288 | 0.9259 | 0.9265 | 0.9929 | 904.30 |
-
-#### 3.5.2 Proposed Best Configuration
-
-> [!IMPORTANT]
-> **Proposed Method: Class Weight + MFCC 40 Default + CNN Baseline**
+> **Deployed Configuration: `Class Weight + MFCC 40 Default + CNN Baseline` (`best_model_4kelas.tflite`)**
 >
-> | Metric | Value |
-> |--------|-------|
-> | Accuracy | **95.37%** |
-> | Precision | **95.48%** |
-> | Recall | **95.37%** |
-> | F1 Score | **95.38%** |
-> | ROC-AUC | **99.61%** |
-> | Training Time | **16.08 s** (fastest of all configurations) |
->
-> This configuration is selected for the following reasons:
-> 1. **MFCC 40** is the standard feature configuration in the audio classification literature, ensuring compatibility and reproducibility.
-> 2. **Class Weight** effectively addresses class imbalance without introducing distributional shift from synthetic augmentation.
-> 3. **CNN Baseline** is a lightweight, generalizable architecture that avoids overfitting on the primary dataset.
-> 4. Together, these choices yield the **fastest training pipeline** among all configurations while maintaining competitive accuracy.
-
----
-
+> | Metric / Specification | Value |
+> |------------------------|-------|
+> | Input / Output Tensor Shape | `[1, 125, 40]` (`float32`) → `[1, 4]` (`lapar`, `none`, `normal`, `stress`) |
+> | Parameter Count | **14,884** (`15.7×` smaller than `CNN Improved`) |
+> | Holdout Accuracy / Weighted F1 / ROC-AUC | **94.82%** / **0.9484** / **0.9945** |
+> | 5-Fold CV Accuracy / Weighted F1 / Macro F1 | **94.09% ± 1.48%** / **0.9408 ± 0.0149** / **0.9416 ± 0.0217** |
+> | TFLite File Size (`float32`, No Quantization) | **66.02 KB** (`67,600` bytes) |
+> | Keras vs. TFLite Prediction Agreement (`N = 328`) | **100.00%** (max probability difference `3.58 × 10⁻⁷`) |
+> | Mean TFLite Inference Latency | **0.133 ms** per 2.0-second clip |
+> | Long-Audio 2.0s Window Auto-Selection Test | **4 / 4 scenarios correct** (`stress`, `lapar`, `normal`, and pure `none` stream) |
 
 ---
 
 ## 4. Conclusion
 
-This study demonstrates the effectiveness of machine listening for monitoring Etawa goat conditions using a primary dataset. After systematic ablation studies, the optimal configuration for this task is the combination of **Class Weight + MFCC 40 Default + CNN Baseline**.
+1. **Dataset Consolidation (`N = 2,182`)**: Combining verified 2.0-second `.wav` segments from `Dataset` (`721`) and `Dataset_FIX` (`1,461`) provides a balanced 4-class benchmark (`lapar`: `819`, `none`: `674`, `normal`: `541`, `stress`: `148`) capable of both condition classification and background noise rejection.
+2. **Feature Representation**: `MFCC 40 Default` (`125 × 40`, without delta expansion) consistently outperforms `MFCC 13`, `MFCC 20`, `MFCC 40 Improved` (`120` channels), and `Log-Mel Spectrogram` (`125 × 128`) in both accuracy (`94.82%`) and convergence speed (`11.59 s`).
+3. **Architecture Generalization**: `CNN Improved` achieves the top holdout accuracy (`95.43%`), while `CNN Baseline` leads Stratified 5-Fold Cross-Validation (`94.09% ± 1.48%`, `OOF Recall none = 100.00%`) at a fraction of the parameter budget (`14,884` vs. `234,052`), outperforming `BiLSTM` (`91.93%`), `DNN` (`91.29%`), and unidirectional `LSTM` (`90.56%`).
+4. **Direct `float32` Mobile Readiness**: Because `CNN Baseline` requires only `14,884` parameters, exporting directly to full-precision `float32` TensorFlow Lite without post-training quantization yields a **66.02 KB** model (`0.133 ms` inference time) with zero quantization accuracy loss (`100.00%` match with Keras).
 
-### The Proposed Best Configuration
-- **Imbalanced Handling: Class Weight.** 
-  Calculating class weights (without synthetic augmentation) prevents the distributional shift caused by artificial noise or pitch modification. It forces the model to pay equal attention to the minority classes (Stress and Hungry) without requiring more training data.
-- **Feature Extraction: MFCC 40.** 
-  Using 40 Mel-Frequency Cepstral Coefficients provides the optimal balance of spectral detail. Using fewer coefficients (13) leads to underfitting, while adding delta features over-parameterizes the representation for a small dataset.
-- **Deep Learning Architecture: CNN Baseline.** 
-  Due to the limited size of the primary dataset (~717 samples), this lightweight architecture prevents overfitting while effectively capturing essential temporal-spectral patterns. Complex models like CNN Advanced and LSTM failed to generalize as well on this small dataset.
+### CNN Baseline Architecture Details (`14,884` Parameters)
+1. **Input Layer**: Receives unscaled `MFCC 40 Default` matrix of shape `(125, 40)`.
+2. **First Convolutional Block**: `Conv1D(32, kernel_size=3, padding='same', activation='relu')` → `BatchNormalization()` → `MaxPooling1D(pool_size=2)`.
+3. **Second Convolutional Block**: `Conv1D(64, kernel_size=3, padding='same', activation='relu')` → `BatchNormalization()` → `MaxPooling1D(pool_size=2)`.
+4. **Temporal Aggregation**: `GlobalAveragePooling1D()` producing a 64-dimensional representation.
+5. **Classifier Head**: `Dense(64, activation='relu')` → `Dropout(0.3)` → `Dense(4, activation='softmax')` outputting probabilities for `lapar`, `none`, `normal`, and `stress`.
 
-### CNN Baseline Architecture Details
-The winning CNN Baseline model consists of approximately 12,500 parameters and is structurally defined in the codebase as follows:
-1. **Input Layer**: Receives the MFCC matrix of shape (125 frames, 40 coefficients).
-2. **First Convolutional Block**: `Conv1D` (32 filters, kernel size 3) followed by ReLU activation and `MaxPooling1D` (pool size 2) to reduce temporal dimensions.
-3. **Second Convolutional Block**: `Conv1D` (64 filters, kernel size 3) followed by ReLU activation and `MaxPooling1D` (pool size 2).
-4. **Feature Pooling**: `GlobalAveragePooling1D` to compress the time-series feature maps into a single 64-dimensional summary vector.
-5. **Dense Layers**: A fully connected `Dense` layer (64 units) with ReLU activation, followed by a 30% `Dropout` layer for regularization.
-6. **Output Layer**: A final `Dense` layer with 3 units (representing Hungry, Normal, Stress) using Softmax activation to output probabilities.
-
-This proposed system is highly efficient, achieving an accuracy of **95.37%** with the fastest training time (16.08 seconds), making it exceptionally suitable for practical and scalable smart farming deployment.
+---
 
 ## 5. Reproducibility & Code
 
@@ -431,32 +378,44 @@ This proposed system is highly efficient, achieving an accuracy of **95.37%** wi
 
 ```text
 Kambing/
-├── Dataset/                        ← Preprocessed audio clips (2.0s .wav)
-│   ├── lapar/                      ← 247 samples
-│   ├── normal/                     ← 373 samples
-│   └── stress/                     ← 97 samples
+├── Dataset/                             ← Original 3-class audio clips (721 .wav files, 2.0s)
+│   ├── lapar/                           ← 247 samples
+│   ├── normal/                          ← 377 samples
+│   └── stress/                          ← 97 samples
 │
-├── Rawdataset/                     ← Raw recordings (.m4a)
+├── Dataset_FIX/                         ← Margin-filtered 4-class clips (1,461 .wav files, 2.0s)
+│   ├── lapar/                           ← 572 samples
+│   ├── none/                            ← 674 samples
+│   ├── normal/                          ← 164 samples
+│   └── stress/                          ← 51 samples
+│
+├── First-Raw/                           ← Raw field recordings (.m4a / .mp3 / .wav)
 │   ├── lapar/
 │   ├── normal/
 │   └── stress/
 │
 ├── Notebooks/
-│   ├── preprocessing.ipynb         ← Audio conversion, segmentation, filtering
-│   ├── eda.ipynb                   ← Exploratory data analysis & visualization
-│   └── research_experiments.ipynb  ← ⭐ Full 4-experiment pipeline
+│   ├── convert_wav.ipynb                ← Onset-centered & dead-zone margin WAV conversion
+│   ├── tahap3_none.ipynb                ← Stage-3 Dataset_FIX purification & 4-class experiments
+│   └── research_pipeline.ipynb          ← Combined Dataset + Dataset_FIX (N=2,182) & FP32 TFLite pipeline
 │
-├── Results/                        ← Auto-generated outputs
-│   ├── *_history.png               ← Training curves
-│   ├── *_cm.png                    ← Confusion matrices
-│   ├── *_classification_report.csv ← Per-class metrics
-│   └── ringkasan_seluruh_eksperimen.csv ← Aggregated results
+├── Results/                             ← Generated figures, CSV summaries, and exported models
+│   ├── research_exp1_results.csv
+│   ├── research_exp2_results.csv
+│   ├── research_exp3_results.csv
+│   ├── research_exp4_holdout_results.csv
+│   ├── research_exp4_5fold_summary.csv
+│   ├── research_ringkasan_seluruh_eksperimen.csv
+│   └── Model_Research_Gabungan/
+│       ├── best_model_4kelas.keras
+│       ├── best_model_4kelas.tflite     ← 66.02 KB unquantized float32 TFLite model
+│       ├── cnn_baseline_4kelas.keras
+│       ├── cnn_baseline_4kelas.tflite
+│       ├── labels.txt
+│       └── model_config.json
 │
-├── app.py                          ← Streamlit inference application
-├── best_model_dnn_final.keras      ← Saved best model weights
-├── label_encoder.pkl               ← Class label encoder
-├── norm_params.npy                 ← Feature normalization parameters
-└── requirements.txt                ← Python dependencies
+├── app.py                               ← Streamlit inference application
+└── requirements.txt                     ← Python dependencies
 ```
 
 ### 5.2 Requirements
@@ -468,10 +427,11 @@ Key libraries:
 
 | Library | Purpose |
 |---------|---------|
-| `librosa` | Audio loading, MFCC extraction |
-| `tensorflow / keras` | Model definition, training |
-| `scikit-learn` | Data splitting, class weights, metrics |
-| `numpy`, `pandas` | Numerical computation, data management |
+| `librosa`, `soundfile` | Audio loading, STFT, MFCC & Log-Mel feature extraction |
+| `imageio-ffmpeg` | Raw audio decoding to standardized `16 kHz` `PCM_16` `.wav` |
+| `tensorflow / keras` | Deep learning training & `float32` TFLite conversion |
+| `scikit-learn` | Stratified splitting, 5-Fold CV, class weights, evaluation metrics |
+| `numpy`, `pandas` | Numerical computation, tabular experiment summaries |
 | `streamlit` | Web inference interface |
 
 ### 5.3 Running the Experiments
@@ -496,21 +456,15 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install --upgrade pip && pip install -r requirements.txt
 ```
 
-**Step 4 — Prepare folder structure:**
-```bash
-mkdir -p Dataset/lapar Dataset/normal Dataset/stress
-mkdir -p Rawdataset/lapar Rawdataset/normal Rawdataset/stress Results
-```
+**Step 4 — Optional raw audio conversion** *(only if re-generating `Dataset_FIX/` from `First-Raw/`)*:
 
-**Step 5 — Preprocessing** *(run after placing raw `.m4a` files in `Rawdataset/`)*:
+Open `Notebooks/convert_wav.ipynb` to review or run the onset-centered & margin-filtering WAV conversion.
 
-Open and run all cells in `Notebooks/preprocessing.ipynb`.
+**Step 5 — Run the combined research pipeline:**
 
-**Step 6 — Run experiments:**
+Open and run all cells in `Notebooks/research_pipeline.ipynb`. All 4 experiments, Stratified 5-Fold Cross-Validation (`CNN Baseline`, `DNN`, `CNN Improved`, `LSTM`, `BiLSTM`), and `float32` TFLite export execute sequentially and save outputs to `Results/` and `Results/Model_Research_Gabungan/`.
 
-Open and run all cells in `Notebooks/research_experiments.ipynb`. All 4 experiments execute sequentially. Results are saved automatically to `Results/`.
-
-**Step 7 — Launch inference application:**
+**Step 6 — Launch inference application:**
 ```bash
 streamlit run app.py
 ```

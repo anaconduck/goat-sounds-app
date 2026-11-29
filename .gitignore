@@ -8,6 +8,7 @@ ENV/
 First-Raw/
 Results/
 Dataset/
+Dataset_FIX/
 
 # Python Cache & Cekpoin Notebook
 __pycache__/
@@ -24,9 +25,6 @@ Thumbs.db
 # Streamlit secrets 
 .streamlit/secrets.toml
 
-# Notebook riset utama 
-Notebooks/research_pipeline.ipynb
-
 # Folder Testing / Backup Model Lama
 Testing/
 
@@ -41,5 +39,6 @@ test_folder_testing_4cols.py
 test_tflite_to_excel.py
 tahap1_pipeline.ipynb
 tahap2_pipeline.ipynb
+tahap3_none.ipynb
 test_pipeline.ipynb
 none_class_pipeline.ipynb
