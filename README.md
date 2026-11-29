@@ -97,15 +97,15 @@ The proposed methodological framework integrates primary bioacoustic corpus puri
 ### 2.1 Import Library
 
 The first step in the implementation initializes the software environment. The codebase imports essential Python libraries for various tasks:
-- **`librosa` & `soundfile`**: For loading audio files and extracting acoustic features like MFCCs.
-- **`tensorflow.keras`**: For defining, compiling, and training Deep Learning architectures (CNN, DNN, LSTM).
-- **`scikit-learn`**: For data splitting, label encoding, class weight calculation, and computing evaluation metrics (Precision, Recall, F1, ROC-AUC).
-- **`numpy` & `pandas`**: For array manipulation, mathematical operations, and data aggregation.
-- **`matplotlib` & `seaborn`**: For visualizing confusion matrices and training history curves.
+- **`librosa` & `soundfile`**: For loading audio waveforms and computing STFT, Log-Mel, and MFCC representations [18].
+- **`tensorflow.keras`**: For defining, compiling, and training Deep Learning architectures (CNN, DNN, LSTM) and exporting `float32` TensorFlow Lite models.
+- **`scikit-learn`**: For stratified data splitting, cross-validation, class weight calculation, and computing evaluation metrics (Precision, Recall, F1, ROC-AUC).
+- **`numpy` & `pandas`**: For array manipulation, mathematical operations, and tabular result aggregation.
+- **`matplotlib` & `seaborn`**: For visualizing spectrograms, confusion matrices, and training history curves.
 
 ### 2.2 Load Dataset
 
-The dataset was collected as **primary data** directly from goat barn environments and standardized into `2.0-second` mono `.wav` clips (`16,000 Hz`, `PCM_16`). In `Notebooks/research_pipeline.ipynb`, pre-cleaned clips from two complementary directories — `Dataset/` (`721` files across three goat vocal classes) and `Dataset_FIX/` (`1,461` files across four classes refined via onset-centered windowing and acoustic margin filtering) — are combined without file duplication.
+The dataset was collected as **primary data** directly from goat barn environments and standardized into `2.0-second` mono `.wav` clips (`16,000 Hz`, `PCM_16`) [1], [14], [15]. In `Notebooks/research_pipeline.ipynb`, pre-cleaned clips from two complementary directories — `Dataset/` (`721` files across three goat vocal classes) and `Dataset_FIX/` (`1,461` files across four classes refined via onset-centered windowing and acoustic margin filtering) — are combined without file duplication.
 
 | Label | Condition | Acoustic & Behavioral Observation |
 |-------|-----------|-----------------------------------|
@@ -135,7 +135,7 @@ In addition to the `70/15/15` holdout split, Experiment 4 conducts **Stratified 
 
 ### 2.4 Preprocessing
 
-Raw field recordings (`.m4a`, `.mp3`, `.wav`, `.aac`, `.ogg`) in `First-Raw/` are converted into `Dataset_FIX/` via `Notebooks/convert_wav.ipynb` prior to running `Notebooks/research_pipeline.ipynb`:
+Raw field recordings (`.m4a`, `.mp3`, `.wav`, `.aac`, `.ogg`) in `First-Raw/` are converted into `Dataset_FIX/` via `Notebooks/convert_wav.ipynb` using onset-centered windowing and dual-threshold acoustic margin filtering [12], [16], [19], [20] prior to running `Notebooks/research_pipeline.ipynb`:
 
 ```text
 [Raw Barn Recording]
@@ -174,7 +174,7 @@ Four training-set strategies are evaluated in Experiment 1 (`augmentation` is ap
 
 ### 2.6 Feature Extraction
 
-Each 2.0-second clip (`32,000` samples) is framed with `N_FFT = 512` (`32 ms`) and `HOP_LENGTH = 256` (`16 ms`), producing `125` temporal frames:
+Each 2.0-second clip (`32,000` samples) is framed with `N_FFT = 512` (`32 ms`) and `HOP_LENGTH = 256` (`16 ms`), producing `125` quasi-stationary temporal frames for spectral and cepstral feature extraction [17], [18]:
 
 ```text
 [Audio Signal] (32,000 samples @ 16,000 Hz)
@@ -389,7 +389,7 @@ The audio dataset is **not included** in this repository due to file size constr
 
 ## 7. References
 
-1. **[Primary Reference]** S. Ntalampiras and G. Pesando Gamacchio, "Explainable classification of goat vocalizations using convolutional neural networks," *PLOS ONE*, vol. 20, no. 2, p. e0318543, 2025. https://doi.org/10.1371/journal.pone.0318543
+1. **[Primary Reference]** S. Ntalampiras and G. Pesando Gamacchio, "Explainable classification of goat vocalizations using convolutional neural networks," *PLOS ONE*, vol. 20, no. 4, p. e0318543, 2025. https://doi.org/10.1371/journal.pone.0318543
 2. S. Ntalampiras, L. A. Ludovico, G. Presti, M. V. Vena, D. Fantini, T. Ogel, S. Celozzi, M. Battini, and S. Mattiello, "An integrated system for the acoustic monitoring of goat farms," *Ecological Informatics*, vol. 75, p. 102043, 2023. https://doi.org/10.1016/j.ecoinf.2023.102043
 3. D. A. Méndez and S. Calvet Sanz, "Classification of goat vocalization via lightweight machine learning and high-dimensional acoustic features," *Animals*, vol. 16, no. 9, p. 1394, 2026. https://doi.org/10.3390/ani16091394
 4. B. Jiang, W. Tang, L. Cui, and X. Deng, "Precision livestock farming research: A global scientometric review," *Animals*, vol. 13, no. 13, p. 2096, 2023. https://doi.org/10.3390/ani13132096
@@ -398,11 +398,11 @@ The audio dataset is **not included** in this repository due to file size constr
 7. D.-H. Jung, N. Y. Kim, S. H. Moon, H. S. Kim, T. S. Lee, J.-S. Yang, J. Y. Lee, X. Han, and S. H. Park, "Classification of vocalization recordings of laying hens and cattle using convolutional neural network models," *Journal of Biosystems Engineering*, vol. 46, no. 3, pp. 217–224, 2021. https://doi.org/10.1007/s42853-021-00101-1
 8. E. F. Briefer, C. C.-R. Sypherd, P. Linhart *et al.*, "Classification of pig calls produced from birth to slaughter according to their emotional valence and context of production," *Scientific Reports*, vol. 12, p. 3409, 2022. https://doi.org/10.1038/s41598-022-07174-8
 9. K. Cuan, T. Zhang, Z. Li, J. Huang, Y. Ding, and C. Fang, "Automatic Newcastle disease detection using sound technology and deep learning method," *Computers and Electronics in Agriculture*, vol. 194, p. 106740, 2022. https://doi.org/10.1016/j.compag.2022.106740
-10. S. Neethirajan, "Decoding vocal indicators of stress in laying hens: A CNN-MFCC deep learning framework," *Smart Agricultural Technology*, vol. 9, p. 101056, 2024. https://doi.org/10.1016/j.atech.2024.101056
+10. S. Neethirajan, "Decoding vocal indicators of stress in laying hens: A CNN-MFCC deep learning framework," *Smart Agricultural Technology*, vol. 11, p. 101056, 2025. https://doi.org/10.1016/j.atech.2024.101056
 11. J. O. Chelotti, S. R. Vanrell, L. S. Martinez-Rau, J. R. Galli, S. A. Utsumi, A. M. Planisich, S. A. Almirón, D. H. Milone, L. L. Giovanini, and H. L. Rufiner, "Using segment-based features of jaw movements to recognise foraging activities in grazing cattle," *Biosystems Engineering*, vol. 229, pp. 69–84, 2023. https://doi.org/10.1016/j.biosystemseng.2023.03.014
 12. J. Juodakis and S. Marsland, "Wind-robust sound event detection and denoising for bioacoustics," *Methods in Ecology and Evolution*, vol. 13, no. 9, pp. 2005–2017, 2022. https://doi.org/10.1111/2041-210X.13928
 13. H. Xu, Y. Tian, H. Ren, and X. Liu, "A lightweight channel and time attention enhanced 1D CNN model for environmental sound classification," *Expert Systems with Applications*, vol. 249, p. 123768, 2024. https://doi.org/10.1016/j.eswa.2024.123768
-14. E. F. Briefer, F. Tettamanti, and A. G. McElligott, "Emotions in goats: Mapping physiological, behavioural and vocal profiles," *Animal Behaviour*, vol. 99, pp. 131–143, 2015. https://doi.org/10.1016/j.anbehav.2014.11.009
+14. E. F. Briefer, F. Tettamanti, and A. G. McElligott, "Emotions in goats: Mapping physiological, behavioural and vocal profiles," *Animal Behaviour*, vol. 99, pp. 131–143, 2015. https://doi.org/10.1016/j.anbehav.2014.11.002
 15. L. Favaro, E. F. Briefer, and A. G. McElligott, "Artificial neural network approach for revealing individuality, group membership and age information in goat kid contact calls," *Acta Acustica united with Acustica*, vol. 100, no. 4, pp. 782–789, 2014. https://doi.org/10.3813/AAA.918758
 16. J. C. Bishop, G. Falzon, M. Trotter, P. Kwan, and D. P. Meek, "Livestock vocalisation classification in farm soundscapes," *Computers and Electronics in Agriculture*, vol. 162, pp. 531–542, 2019. https://doi.org/10.1016/j.compag.2019.04.020
 17. T. Giannakopoulos, "pyAudioAnalysis: An open-source Python library for audio signal analysis," *PLOS ONE*, vol. 10, no. 12, p. e0144610, 2015. https://doi.org/10.1371/journal.pone.0144610
